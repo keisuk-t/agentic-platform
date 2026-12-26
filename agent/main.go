@@ -42,8 +42,15 @@ const maxTurns = 10
 func (s *session) runAgent(ctx context.Context, client *CodexClient, prompt string) (string, error) {
 	sessionID := uuid.NewString()
 	if len(s.files) > 0 {
-		manifest, _ := json.Marshal(s.files)
-		prompt += "\nUploaded files in /tmp/data (name to byte count): " + string(manifest)
+		prompt += "\nSession data directory: /tmp/data. Check the directory with Python for the latest files."
+		if entries, err := s.sandbox.ListDirectory(ctx, "/tmp/data"); err == nil && len(entries) <= 128 {
+			sizes := make(map[string]int64, len(entries))
+			for _, entry := range entries {
+				sizes[entry.Path] = entry.Size
+			}
+			manifest, _ := json.Marshal(sizes)
+			prompt += "\nDirectory entries (path to byte count): " + string(manifest)
+		}
 	}
 	input := responsesInput{
 		map[string]any{
