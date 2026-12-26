@@ -1,0 +1,52 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: agent
+  namespace: default
+  labels:
+    app: agent
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: agent
+  template:
+    metadata:
+      labels:
+        app: agent
+    spec:
+      containers:
+        - name: agent
+          image: agent:dev
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8080
+          envFrom:
+            - configMapRef:
+                name: agent-config
+          volumeMounts:
+            - name: codex-auth
+              mountPath: /etc/agent
+              readOnly: true
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            initialDelaySeconds: 2
+            periodSeconds: 5
+      volumes:
+        - name: codex-auth
+          secret:
+            secretName: agent-codex-auth
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: agent
+  namespace: default
+spec:
+  selector:
+    app: agent
+  ports:
+    - port: 8080
+      targetPort: 8080

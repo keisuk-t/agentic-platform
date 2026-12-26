@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: agent-config
+  namespace: default
+data:
+  OPEN_SANDBOX_DOMAIN: "opensandbox-server.opensandbox-system.svc.cluster.local:80"
+  OPEN_SANDBOX_PROTOCOL: "http"
+  OPEN_SANDBOX_API_KEY: "dev-only-key-not-secret"
+  SANDBOX_IMAGE: "agent-sandbox-python:dev"
+  CODEX_MODEL: "gpt-5.6-terra"
+  CODEX_AUTH_FILE: "/etc/agent/auth.json"
+  PORT: "8080"
