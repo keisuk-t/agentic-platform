@@ -42,7 +42,12 @@ func newHandler(client *CodexClient) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte("ok")) })
 	mux.HandleFunc("POST /sessions", func(w http.ResponseWriter, r *http.Request) {
-		respond(w, http.StatusCreated, map[string]string{"session_id": ss.create()})
+		id := ss.create()
+		if id == "" {
+			respond(w, http.StatusTooManyRequests, runResponse{Error: "session capacity reached"})
+			return
+		}
+		respond(w, http.StatusCreated, map[string]string{"session_id": id})
 	})
 	mux.HandleFunc("DELETE /sessions/{id}", func(w http.ResponseWriter, r *http.Request) {
 		if !ss.remove(r.PathValue("id")) {

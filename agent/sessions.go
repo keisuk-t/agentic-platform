@@ -13,6 +13,7 @@ import (
 )
 
 const (
+	maxSessions = 128
 	idleTimeout = 30 * time.Minute
 	runTimeout  = 30 * time.Minute
 	// Cover the longest run plus its subsequent idle period, even if the agent exits.
@@ -31,14 +32,33 @@ type session struct {
 }
 
 type sessions struct {
-	byID sync.Map // opaque session ID -> *session
+	mu   sync.Mutex
+	byID map[string]*session
+}
+
+func (ss *sessions) lookup(id string, remove bool) *session {
+	ss.mu.Lock()
+	defer ss.mu.Unlock()
+	s := ss.byID[id]
+	if remove {
+		delete(ss.byID, id)
+	}
+	return s
 }
 
 func (ss *sessions) create() string {
+	ss.mu.Lock()
+	defer ss.mu.Unlock()
+	if len(ss.byID) >= maxSessions {
+		return ""
+	}
+	if ss.byID == nil {
+		ss.byID = make(map[string]*session)
+	}
 	id := uuid.NewString()
 	s := &session{expires: time.Now().Add(idleTimeout)}
 	s.mu.Lock()
-	ss.byID.Store(id, s)
+	ss.byID[id] = s
 	s.timer = time.AfterFunc(idleTimeout, func() {
 		s.mu.Lock()
 		defer s.mu.Unlock()
@@ -46,7 +66,7 @@ func (ss *sessions) create() string {
 			s.timer.Reset(remaining)
 			return
 		}
-		if ss.byID.CompareAndDelete(id, s) {
+		if ss.lookup(id, true) != nil {
 			s.close()
 		}
 	})
@@ -61,13 +81,12 @@ func (ss *sessions) acquire(id string) (*session, func(), error) {
 		s := &session{}
 		return s, s.close, nil
 	}
-	v, ok := ss.byID.Load(id)
-	if !ok {
+	s := ss.lookup(id, false)
+	if s == nil {
 		return nil, nil, errExpired
 	}
-	s := v.(*session)
 	s.mu.Lock()
-	if _, ok := ss.byID.Load(id); !ok || time.Now().After(s.expires) {
+	if ss.lookup(id, false) != s || time.Now().After(s.expires) {
 		s.mu.Unlock()
 		return nil, nil, errExpired
 	}
@@ -78,11 +97,10 @@ func (ss *sessions) acquire(id string) (*session, func(), error) {
 }
 
 func (ss *sessions) remove(id string) bool {
-	v, ok := ss.byID.LoadAndDelete(id)
-	if !ok {
+	s := ss.lookup(id, true)
+	if s == nil {
 		return false
 	}
-	s := v.(*session)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.timer.Stop()

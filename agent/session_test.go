@@ -138,3 +138,24 @@ func TestCodeLimitCountsBytes(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestSessionCapacity(t *testing.T) {
+	var ss sessions
+	var id string
+	for i := 0; i < maxSessions; i++ {
+		id = ss.create()
+		if id == "" {
+			t.Fatal("unexpected session rejection")
+		}
+		defer ss.remove(id)
+	}
+	if ss.create() != "" {
+		t.Fatal("session limit ignored")
+	}
+	ss.remove(id)
+	next := ss.create()
+	if next == "" {
+		t.Fatal("deleted session still counts toward limit")
+	}
+	ss.remove(next)
+}
