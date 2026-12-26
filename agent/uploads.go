@@ -139,7 +139,12 @@ created = []
 try:
     for src, name in json.loads(sys.argv[1]):
         dest = os.path.join('/tmp/data', name)
-        os.link(src, dest)
+        try:
+            os.link(src, dest)
+        except FileExistsError:
+            # A previous invocation may have finished before its response was lost.
+            if os.path.islink(dest) or not os.path.samefile(src, dest):
+                raise
         created.append(dest)
 except OSError as exc:
     for dest in created:
@@ -192,15 +197,23 @@ func (s *session) upload(ctx context.Context, files []upload, quota int64) error
 		return err
 	}
 	// Once started, finish publication and update the manifest even if the caller disconnects.
-	publishCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
-	defer cancel()
 	args, _ := json.Marshal(batch)
-	result, err := s.sandbox.RunCommandWithOpts(publishCtx, opensandbox.RunCommandRequest{
+	command := opensandbox.RunCommandRequest{
 		Argv:    []string{"python3", "-I", "-c", publishFiles, string(args)},
 		Timeout: 25000,
-	}, nil)
-	if err != nil {
-		return fmt.Errorf("publish: %w", err)
+	}
+	publish := func() (*opensandbox.Execution, error) {
+		publishCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+		defer cancel()
+		return s.sandbox.RunCommandWithOpts(publishCtx, command, nil)
+	}
+	result, err := publish()
+	if err != nil || result.ExitCode == nil {
+		// Keep the unique staging links until we can confirm publication.
+		result, err = publish()
+		if err != nil {
+			return fmt.Errorf("publish: %w", err)
+		}
 	}
 	if result.ExitCode != nil && *result.ExitCode == 17 {
 		return errDuplicate
