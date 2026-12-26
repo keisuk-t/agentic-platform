@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"log"
+	"mime"
 	"net/http"
 	"os"
 	"strconv"
+	"sync"
 
 	opensandbox "github.com/alibaba/OpenSandbox/sdks/sandbox/go"
 )
@@ -30,9 +32,13 @@ func respond(w http.ResponseWriter, status int, body any) {
 	_ = json.NewEncoder(w).Encode(body)
 }
 
+// Bound aggregate staging space even when the client puts session_id last.
+const maxStagedRequests = 4
+
 func newHandler(client *CodexClient) http.Handler {
 	ss := &sessions{}
 	limit := maxUploadBytes()
+	slots := make(chan struct{}, maxStagedRequests)
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte("ok")) })
 	mux.HandleFunc("POST /sessions", func(w http.ResponseWriter, r *http.Request) {
@@ -47,8 +53,23 @@ func newHandler(client *CodexClient) http.Handler {
 	})
 	mux.HandleFunc("POST /run", func(w http.ResponseWriter, r *http.Request) {
 		var req runRequest
-		defer req.cleanup()
-		if err := req.parse(w, r, limit); err != nil {
+		media, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
+		if media == "multipart/form-data" {
+			select {
+			case slots <- struct{}{}:
+			default:
+				respond(w, http.StatusTooManyRequests, runResponse{Error: "too many concurrent uploads"})
+				return
+			}
+		}
+		cleanup := sync.OnceFunc(func() {
+			req.cleanup()
+			if media == "multipart/form-data" {
+				<-slots
+			}
+		})
+		defer cleanup()
+		if err := req.parse(w, r, limit, media); err != nil {
 			var tooBig *http.MaxBytesError
 			if errors.As(err, &tooBig) {
 				respond(w, 413, runResponse{Error: "request limit exceeded"})
@@ -87,7 +108,7 @@ func newHandler(client *CodexClient) http.Handler {
 			respond(w, status, runResponse{Error: err.Error()})
 			return
 		}
-		req.cleanup()
+		cleanup()
 		result, err := s.runAgent(ctx, client, req.Prompt)
 		if err != nil {
 			respond(w, 500, runResponse{Error: err.Error()})

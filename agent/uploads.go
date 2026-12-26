@@ -67,8 +67,7 @@ func validFilename(name string) bool {
 	return utf8.ValidString(name) && !strings.ContainsAny(name, "/\\") && strings.IndexFunc(name, unicode.IsControl) < 0
 }
 
-func (req *runRequest) parse(w http.ResponseWriter, r *http.Request, limit int64) error {
-	media, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
+func (req *runRequest) parse(w http.ResponseWriter, r *http.Request, limit int64, media string) error {
 	if media != "multipart/form-data" {
 		if err := json.NewDecoder(r.Body).Decode(req); err != nil || req.Prompt == "" {
 			return errInvalid

@@ -43,7 +43,7 @@ func multipartRequest(t *testing.T, names ...string) *http.Request {
 func TestUploadLimits(t *testing.T) {
 	var req runRequest
 	defer req.cleanup()
-	if err := req.parse(httptest.NewRecorder(), multipartRequest(t, "a", "b"), 8); err != nil {
+	if err := req.parse(httptest.NewRecorder(), multipartRequest(t, "a", "b"), 8, "multipart/form-data"); err != nil {
 		t.Fatal(err)
 	}
 	if req.SessionID != "id" || req.Prompt != "test" || len(req.files) != 2 {
@@ -66,7 +66,7 @@ func TestUploadLimits(t *testing.T) {
 	var tooLarge *http.MaxBytesError
 	var over runRequest
 	defer over.cleanup()
-	if err := over.parse(httptest.NewRecorder(), multipartRequest(t, "a", "b"), 7); !errors.As(err, &tooLarge) {
+	if err := over.parse(httptest.NewRecorder(), multipartRequest(t, "a", "b"), 7, "multipart/form-data"); !errors.As(err, &tooLarge) {
 		t.Fatal(err)
 	}
 }
@@ -74,7 +74,7 @@ func TestUploadLimits(t *testing.T) {
 func TestInvalidUploads(t *testing.T) {
 	for _, names := range [][]string{{"a", "a"}, {"../a"}, {"/file"}, {"dir\\file"}, {".."}, {"."}, {""}} {
 		var req runRequest
-		err := req.parse(httptest.NewRecorder(), multipartRequest(t, names...), 100)
+		err := req.parse(httptest.NewRecorder(), multipartRequest(t, names...), 100, "multipart/form-data")
 		req.cleanup()
 		if err == nil {
 			t.Errorf("accepted %q", names)
