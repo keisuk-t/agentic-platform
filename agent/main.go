@@ -81,7 +81,7 @@ func runAgent(ctx context.Context, client *CodexClient, prompt string) (string, 
 				Code string `json:"code"`
 			}
 			_ = json.Unmarshal([]byte(call.Arguments), &args)
-			log.Printf("tool call %s: %d bytes of code", call.Name, len(args.Code))
+			log.Printf("tool call %s: %d bytes of code, code=%q", call.Name, len(args.Code), args.Code)
 			result, err := runPython(ctx, args.Code)
 			if err != nil {
 				b, _ := json.Marshal(map[string]string{"error": err.Error()})
