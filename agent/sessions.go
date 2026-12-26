@@ -13,9 +13,10 @@ import (
 )
 
 const (
-	maxSessions = 128
-	idleTimeout = 30 * time.Minute
-	runTimeout  = 30 * time.Minute
+	defaultImage = "agent-sandbox-python:dev"
+	maxSessions  = 128
+	idleTimeout  = 30 * time.Minute
+	runTimeout   = 30 * time.Minute
 	// Cover the longest run plus its subsequent idle period, even if the agent exits.
 	sandboxTTL = runTimeout + idleTimeout + time.Minute
 )
@@ -126,7 +127,12 @@ func (s *session) ensureSandbox(ctx context.Context) error {
 	}
 	ttl := int(sandboxTTL.Seconds())
 	config := opensandbox.ConnectionConfig{}
-	if pool := os.Getenv("SANDBOX_POOL"); pool != "" {
+	image := os.Getenv("SANDBOX_IMAGE")
+	if image == "" {
+		image = defaultImage
+	}
+	// The bundled Pool has a fixed image. Custom images require direct allocation.
+	if pool := os.Getenv("SANDBOX_POOL"); pool != "" && image == defaultImage {
 		sb, err := opensandbox.CreateSandbox(ctx, config, opensandbox.SandboxCreateOptions{
 			Extensions:     map[string]string{"poolRef": pool},
 			TimeoutSeconds: &ttl,
@@ -140,10 +146,6 @@ func (s *session) ensureSandbox(ctx context.Context) error {
 			return ctx.Err()
 		}
 		log.Printf("pool acquisition failed, creating sandbox directly: %v", err)
-	}
-	image := os.Getenv("SANDBOX_IMAGE")
-	if image == "" {
-		image = "agent-sandbox-python:dev"
 	}
 	sb, err := opensandbox.CreateSandbox(ctx, config, opensandbox.SandboxCreateOptions{
 		Image:            image,
