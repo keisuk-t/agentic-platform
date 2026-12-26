@@ -2,6 +2,13 @@
 # Images are pulled from Docker Hub (opensandbox/*) instead of the default
 # Alibaba Cloud registry.
 
+base:
+  fastSandbox:
+    namespaces:
+      # helm's --create-namespace creates opensandbox-system instead;
+      # the chart resource conflicts on helm 3.
+      createSystem: false
+
 opensandbox-server:
   server:
     image:
@@ -55,3 +62,11 @@ ingress-gateway:
     image:
       repository: opensandbox/ingress
     replicaCount: 1
+    # Small requests so the stack fits on a kind node (~2 CPU in cloud VMs).
+    resources:
+      limits:
+        cpu: "1"
+        memory: 1Gi
+      requests:
+        cpu: 100m
+        memory: 256Mi
