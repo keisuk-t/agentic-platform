@@ -45,6 +45,7 @@ opensandbox-server:
     informer_resync_seconds = 300
     informer_watch_timeout_seconds = 60
     workload_provider = "batchsandbox"
+    pool_acquisition_timeout_seconds = 3
     batchsandbox_template_file = "/etc/opensandbox/example.batchsandbox-template.yaml"
 
     [egress]

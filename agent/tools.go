@@ -3,39 +3,28 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
-	"os"
 	"strings"
 	"time"
 
 	opensandbox "github.com/alibaba/OpenSandbox/sdks/sandbox/go"
 )
 
-// runPython executes python3 code inside a fresh OpenSandbox sandbox
-// (python:slim + execd image, see sandbox/Dockerfile) via `python3 -c` and
-// returns stdout/stderr/exit code as a JSON string.
-func runPython(ctx context.Context, code string) (string, error) {
-	image := os.Getenv("SANDBOX_IMAGE")
-	if image == "" {
-		image = "agent-sandbox-python:dev"
+const maxCodeBytes = 128*1024 - 1
+
+func (s *session) runPython(ctx context.Context, code string) (string, error) {
+	if len(code) > maxCodeBytes {
+		return "", errors.New("Python code exceeds 131071 bytes. Split it across run_python calls and save intermediate data in files")
 	}
-	config := opensandbox.ConnectionConfig{}
-	sb, err := opensandbox.CreateSandbox(ctx, config, opensandbox.SandboxCreateOptions{
-		Image: image,
-	})
-	if err != nil {
+	if err := s.ensureSandbox(ctx); err != nil {
 		return "", fmt.Errorf("create sandbox: %w", err)
 	}
-	defer func() {
-		killCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		defer cancel()
-		_ = sb.Kill(killCtx)
-	}()
-
 	execCtx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 	defer cancel()
-	exec, err := sb.RunCommandWithOpts(execCtx, opensandbox.RunCommandRequest{
-		Argv: []string{"python3", "-c", code},
+	exec, err := s.sandbox.RunCommandWithOpts(execCtx, opensandbox.RunCommandRequest{
+		Argv:    []string{"python3", "-c", code},
+		Timeout: (5 * time.Minute).Milliseconds(),
 	}, nil)
 	if err != nil {
 		return "", fmt.Errorf("execute code: %w", err)

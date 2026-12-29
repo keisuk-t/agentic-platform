@@ -8,6 +8,8 @@ data:
   OPEN_SANDBOX_PROTOCOL: "http"
   OPEN_SANDBOX_API_KEY: "dev-only-key-not-secret"
   SANDBOX_IMAGE: "agent-sandbox-python:dev"
+  SANDBOX_POOL: "agent-python"
+  MAX_UPLOAD_MIB: "100"
   CODEX_MODEL: "gpt-5.6-terra"
   CODEX_AUTH_FILE: "/etc/agent/auth.json"
   PORT: "8080"
